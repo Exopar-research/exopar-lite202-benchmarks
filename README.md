@@ -149,15 +149,17 @@ Endpoints are rounded from the recorded percentile bootstrap over matched worlds
 
 ### Why matched foils matter
 
-Let $m_\theta(q,a)$ be the score margin for answer $a$ on query $q$, and let $L$ be the loss on one feedback example. For a small update with learning rate $\eta$, the margin change is approximately
+Let *m(q, a)* be the score margin for answer *a* on query *q*, *L* the loss on one feedback example, and *η* the learning rate. To first order, one gradient-descent step changes the margin by
 
-$$
-\Delta m(q,a) \approx -\eta\,\nabla_\theta m_\theta(q,a)^\top\nabla_\theta L.
-$$
+> **Δm(q, a) ≈ −η ⟨∇m(q, a), ∇L⟩**
 
-Here $\theta$ denotes the coordinates being trained, such as the LoRA adapters. An update can move margins in the same direction for the taught entity and a similar sibling when the queries share features. Raw accuracy can then rise with little measured gain in correct-entity advantage. The foil gap measures that advantage under matched answer and relation labels. The equation gives an intuition for shared-weight interference and the benchmark measures its outcomes.
+Both gradients are taken with respect to the trainable parameters *θ*, such as the LoRA adapter weights. The angle brackets denote their dot product. When the taught entity and a similar sibling share features, an update can move both margins in the same direction. Raw accuracy can then rise with little measured gain in correct-entity advantage. The foil gap measures that advantage under matched answer and relation labels.
 
-DLCA performs **semi-parametric, surprise-gated associative slot adaptation**. A frozen backbone supplies base scores, and the external memory can change an answer score when a query retrieves a relevant correction. At operator level, the resulting score can be described as $s_0(q,a) + \Delta s(q,a;M)$ for memory state $M$. A memory write changes $M$ while the backbone parameters stay fixed. Preservation of the base diagnostic establishes backbone stability. Measuring ordinary-text behavior with retrieval enabled requires a separate evaluation.
+DLCA performs **semi-parametric, surprise-gated associative slot adaptation**. A frozen backbone supplies the base score *s₀(q, a)*, and retrieval from memory state *M* can adjust it. At the operator level, the adjusted score is
+
+> **s(q, a) = s₀(q, a) + Δs(q, a, M)**
+
+A memory write changes *M* while the backbone parameters stay fixed. Preservation of the base diagnostic establishes backbone stability. Measuring ordinary-text behavior with retrieval enabled requires a separate evaluation.
 
 ### T4 runtime and tiered memory economics
 
