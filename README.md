@@ -1,54 +1,84 @@
-# EXOPAR Lite202 Benchmarks
+# EXOPAR Lite202
 
-**EXOPAR Lite202** (`202.17M` parameters) is an independent language model architecture research project evaluating parameter, compute, and memory efficiency during pretraining and cached autoregressive inference.
+**A smaller language model with a memory for corrections.**
 
-In a controlled 1B-token single-seed pilot (`seed 61`, `1,000,005,632` committed targets) on a single **NVIDIA A100-SXM4-80GB** against a `298.40M`-parameter Cross-Layer Attention Transformer baseline (**TF_CLA3**):
+Imagine a specialist with a notebook. The specialist knows how to read a
+question and explain an answer. When a fact changes, they write down the
+correction and look it up when it comes up again. EXOPAR explores that
+division of work. **Lite202** is the compact language model. **DLCA** stores
+corrections and retrieves relevant ones when a question arrives.
 
-* **32.2% fewer trainable parameters** (`202.166M` vs. `298.395M`) and **29.9% lower peak training VRAM** (`4.24 GiB` vs. `6.06 GiB`).
-* **23.2% faster wall-clock training** (`7.71 h` vs. `10.04 h`), achieving **+30.2% higher training throughput** (`36,017` vs. `27,661` tokens/s).
-* **+33.5% to +34.3% faster cached autoregressive decoding** (`88.6` vs. `66.1` tok/s at Batch 1; `340.6` vs. `253.6` tok/s at Batch 4) and **~182 MiB lower total FP16 inference footprint** (`weights + KV cache`) across standard sequence lengths.
-* **Competitive in-domain & stronger out-of-distribution perplexity:** matches **FineWeb-Edu** full validation perplexity within **0.7%** (`46.324` vs. `45.992`) while achieving **2.5% lower zero-shot perplexity on WikiText-103** (`109.254` vs. `112.042`).
+For example, someone could teach the system that the lower gate at Quartz
+Bay is blue. Later, the memory can retrieve that correction when asked,
+“What color is Quartz Bay’s lower gate?” The language model's weights stay
+fixed while the memory is updated.
 
-![Pareto efficiency, OOD generalization, and total inference footprint](<Code_Generated_Image.png>)
+## What we measured
 
----
+| Study | Main result | Setting |
+|---|---|---|
+| **EXOPAR 41 · model efficiency** | **32.2% fewer parameters**, **29.9% lower peak training GPU memory** and **23.2% less training time** than TF_CLA3 | One matched seed, 1B training tokens, NVIDIA A100-SXM4-80GB |
+| **EXOPAR 45 · factual memory** | **128 of 128 facts retained** after 256 subsequent feedback events in **every one of 24 worlds** | Synthetic facts, held-out question phrasings and a matched wrong-entity control, NVIDIA T4 |
 
-## Summary Benchmark Table (1B Committed Tokens · Seed 61)
+## Lite202 · a compact language model
 
-| Metric | TF_CLA3 Baseline | EXOPAR Lite202 | Change vs. Baseline |
-| :--- | ---: | ---: | ---: |
-| **Trainable parameters (millions)** | 298.395 | **202.166** | **−32.2%** |
-| **FineWeb-Edu validation PPL** *(262,144 targets)* ↓ | **45.992** | 46.324 | +0.7% |
-| **WikiText-103 zero-shot OOD PPL** *(247,288 targets)* ↓ | 112.042 | **109.254** | **−2.5%** |
-| **Training wall-clock time (hours)** ↓ | 10.04 | **7.71** | **−23.2%** |
-| **Training throughput (tokens/s)** ↑ | 27,661 | **36,017** | **+30.2%** |
-| **Peak allocated training VRAM (GiB)** ↓ | 6.06 | **4.24** | **−29.9%** |
-| **Prefill throughput, Batch 4 · 480 tok (k tok/s)** ↑ | 118.0 | **152.7** | **+29.4%** |
-| **Decode throughput, Batch 4 · 480 tok (tok/s)** ↑ | 253.9 | **339.7** | **+33.8%** |
-| **Nominal KV cache (KiB/token)** ↓ | **10.125** | 13.500 | +33.3% *(offset by −183.5 MiB FP16 weights)* |
+Lite202 has **202.2 million parameters**. The comparison model, TF_CLA3,
+has **298.4 million**. The pilot compared both models using the same
+token order and training target. Lite202 trained in **7.71 hours**
+versus **10.04 hours** for TF_CLA3.
 
-> **Pilot Protocol:** Both arms were trained on identical token ordering (`seed 61`) up to `1,000,005,632` committed targets on an `NVIDIA A100-SXM4-80GB`. Test sets remained sealed at this milestone.
+![Training time, throughput, model size and GPU memory relative to TF_CLA3](efficiency-comparison.png)
 
----
+The models achieved similar validation scores on FineWeb-Edu.
+Lite202's perplexity was **46.324** versus **45.992** for TF_CLA3.
+On WikiText-103 it was **109.254** versus **112.042**, where lower is
+better. Perplexity measures how well the model predicts the next token
+on the evaluation text. These are single-seed validation results.
 
-## Efficiency & Perplexity Profile
+In four measured cached-inference settings on the A100, Lite202
+generated tokens at about **34% higher throughput**. Its attention
+cache used **33.3% more memory per token**. The balance between
+model weight size and cache memory depends on batch size and context length.
 
-![Complete efficiency and perplexity profile at 1B tokens](<Code_Generated_Image (1).png>)
+<details>
+<summary>EXOPAR 41 figures and benchmark details</summary>
 
----
+![Full one-billion-token benchmark table](benchmark-table.png)
 
-## Learning Dynamics & Wall-Clock Convergence
+![FineWeb-Edu validation perplexity versus training tokens](validation-curve.png)
 
-![FineWeb-Edu validation perplexity throughout training](validation-curve.png)
+![FineWeb-Edu validation perplexity versus training time](validation-vs-training-time.png)
 
-![Validation perplexity versus cumulative training time](validation-vs-training-time.png)
+![Cached inference throughput and measured cache size](cached-inference.png)
 
-*Intermediate learning curves track a fixed deterministic subset of `32,768` FineWeb-Edu validation targets across `241` logged checkpoints per arm. Full-validation numbers in the summary table evaluate `262,144` FineWeb-Edu targets and `247,288` WikiText-103 targets.*
+Both arms completed 1,000,005,632 training targets with seed 61. The
+learning curves use 32,768 FineWeb-Edu validation targets. The full
+evaluation uses 262,144 FineWeb-Edu targets and 247,288 WikiText-103
+targets. Inference measurements use FP16 AMP, batch sizes 1 and 4,
+prompt lengths 128 and 480, and 32 generated tokens per sequence.
 
----
+</details>
 
-## Cached Autoregressive Inference (`FP16 AMP`)
+## DLCA · a memory for new facts
 
-![Cached inference throughput and memory](cached-inference.png)
+DLCA stores feedback examples, searches them using the wording of a new
+query, and can raise the score of a retrieved answer. Adding a correction
+takes **zero optimizer steps**.
 
-*Throughput values report the median of three warm, GPU-synchronized timings per configuration generating `32` new tokens per sequence. While `TF_CLA3` shares KV projections across 3 layers (`10.125` vs. `13.500` KiB/token), `EXOPAR Lite202` saves `183.5 MiB` in FP16 model weights (`385.6 MiB` vs. `569.1 MiB`), yielding a smaller combined GPU memory footprint (`weights + KV cache`) up to ~55k context tokens at Batch 1.*
+![Facts retained and correct-entity advantage across all eleven systems](exopar45/exopar45-final-comparison.png)
+
+- **Retention.** Lite202 + DLCA retained all 128 target facts in each of
+  24 synthetic worlds after 256 later feedback events about other facts.
+  Lite202 with LoRA and replay retained **2.8 of 128** on average under
+  the tested recipe, with replay suspended during the retention phase.
+- **Specificity.** The **+100 percentage-point** gap compares teaching
+  the right fact for the queried entity with teaching the same answer for
+  a different entity. DLCA took raw queries as input. The exact-key
+  control received the structured entity–relation key and also retained
+  all 128 facts.
+- **Scope.** The test varies question phrasing while preserving literal
+  entity names and numeric identifiers. Its findings cover this generated
+  task and set of relations. Ordinary-text behavior with retrieval enabled
+  and generalization to unseen entity aliases remain open questions.
+
+[Read the full EXOPAR 45 report, with acquisition, retention, feedback-dose and locality figures](exopar45/README.md)
